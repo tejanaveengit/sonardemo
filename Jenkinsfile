@@ -1,23 +1,35 @@
 pipeline {
     agent any
 
+    environment {
+        IMAGE_NAME = "dockerdemmo/simple-docker-app5"
+        TAG = "${BUILD_NUMBER}"
+    }
+
     stages {
 
         stage('Checkout') {
             steps {
-                git 'https://github.com/org/project.git'
+                git branch: 'main',
+                    url: 'https://github.com/tejanaveengit/sonardemo.git'
             }
         }
 
-        stage('Build & Test') {
+        stage('Build') {
             steps {
-                sh 'mvn clean test'
+                sh 'mvn clean package'
             }
         }
 
-        stage('SonarQube Scan') {
+        stage('Test') {
             steps {
-                withSonarQubeEnv('sonarqube-server') {
+                sh 'echo "No tests yet"'
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                withSonarQubeEnv('sonarqube') {
                     sh 'mvn sonar:sonar'
                 }
             }
@@ -29,15 +41,35 @@ pipeline {
             }
         }
 
-        stage('Package') {
+        stage('Docker Build') {
             steps {
-                sh 'mvn package'
+                sh 'docker build -t $IMAGE_NAME:$TAG .'
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'docker-creds',
+                    usernameVariable: 'USER',
+                    passwordVariable: 'PASS'
+                )]) {
+                    sh '''
+                    echo $PASS | docker login -u $USER --password-stdin
+                    docker push $IMAGE_NAME:$TAG
+                    '''
+                }
             }
         }
 
         stage('Deploy') {
             steps {
-                sh 'echo Application Deployed'
+                sh '''
+                docker stop poc-container || true
+                docker rm poc-container || true
+                docker run -d -p 8081:8080 \
+                  --name poc-container $IMAGE_NAME:$TAG
+                '''
             }
         }
     }
